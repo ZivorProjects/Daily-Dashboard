@@ -110,9 +110,11 @@ class UnleashedClient:
         })
 
     @staticmethod
-    def _parse_date(date_val):
+    def _parse_date(date_val, local=False):
         """Parse an Unleashed date field to YYYY-MM-DD string.
-        Handles ISO format (2026-03-15T00:00:00) and .NET JSON (/Date(...)/)."""
+        Handles ISO format (2026-03-15T00:00:00) and .NET JSON (/Date(...)/).
+        local=True reads a timestamp field (CompletedDate) as an Australian calendar day;
+        date-only fields (OrderDate/RequiredDate) are UTC midnight and stay as-is."""
         if not date_val:
             return ""
         s = str(date_val)
@@ -120,6 +122,8 @@ class UnleashedClient:
         m = re.search(r'/Date\((\d+)([+-]\d+)?\)/', s)
         if m:
             ts_ms = int(m.group(1))
+            if local and AU_TZ:
+                return datetime.fromtimestamp(ts_ms / 1000, timezone.utc).astimezone(AU_TZ).strftime("%Y-%m-%d")
             return datetime.utcfromtimestamp(ts_ms / 1000).strftime("%Y-%m-%d")
         # ISO format: 2026-03-15T00:00:00 or similar
         if len(s) >= 10 and s[4:5] == "-":
@@ -329,7 +333,7 @@ class UnleashedClient:
                 # ── Completed = orders whose CompletedDate falls in the target
                 #    month (NOT OrderDate/placed date -- an order can be placed in
                 #    an earlier month and complete later). SubTotal (GST-exclusive).
-                comp_date = self._parse_date(order.get("CompletedDate", ""))
+                comp_date = self._parse_date(order.get("CompletedDate", ""), local=True)
                 if comp_date and start <= comp_date < end:
                     totals["completed"]       += subtotal
                     totals["c_cats"][cat]      = totals["c_cats"].get(cat, 0) + subtotal
@@ -1859,7 +1863,10 @@ def run_pipeline(config_path, dry_run=False):
     monthly_website = []
     monthly_b2b = []
     for i in range(9, -1, -1):
-        d = now - timedelta(days=30 * i)
+        # Exact calendar month, i months back. (Stepping back 30*i days drifts: on 31 Dec the
+        # "previous month" came out as December itself, and on 1 Mar February was skipped.)
+        _mi = now.year * 12 + (now.month - 1) - i
+        d = datetime(_mi // 12, _mi % 12 + 1, 1)
         label = d.strftime("%b %y")
         monthly_labels.append(label)
         if i == 0:
