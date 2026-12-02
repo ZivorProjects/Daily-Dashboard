@@ -1,13 +1,16 @@
 name: Update Zivor Dashboard
 
 on:
-  # 6:00 AM AEDT every day (AEDT = UTC+11, so 19:00 UTC year-round)
+  # Overnight window 1-7am Melbourne time (2:23am AEDT / 1:23am AEST target; GitHub may start it
+  # late, so the slot sits early and off the busy top-of-the-hour). 15:23-20:00 UTC fits both AEDT and AEST.
   schedule:
-    - cron: '0 19 * * *'
+    - cron: '23 15 * * *'
   workflow_dispatch:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Pipeline dates ("today", T-1 retail window, month start) are Australian calendar days
+  TZ: Australia/Melbourne
 
 jobs:
   update:
